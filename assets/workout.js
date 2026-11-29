@@ -49,7 +49,7 @@ function exCard(i) {
   const light = e.inc ? core.rampWeights(it.ex, it.sets[0].weight) : [];
   const ramp = slot.ramp && e.inc && it.sets[0].weight > 0 && !it.sets.some(s => s.done);
   return `<section class="card ex ${allDone(it) ? 'done' : ''}" id="ex${i}">
-    <div class="row"><div class="grow"><p class="small">${i + 1} из ${w.items.length}</p><h2 style="margin:2px 0 6px">${esc(e.name)}</h2>
+    <div class="row"><div class="grow"><p class="small">${i + 1} из ${w.items.length}${slot.role === 'posture' ? ' · осанка' : ''}</p><h2 style="margin:2px 0 6px">${esc(e.name)}</h2>
       <p class="sub num">${dose(slot, w.week)}${e.unilateral ? ' на сторону' : ''}, запас ${r.rir}</p></div>
       <button class="tap" data-ex="${it.ex}" aria-label="Техника: ${esc(e.name)}" style="width:136px;flex:none">${art(it.ex)}</button></div>
     ${ramp ? `<p class="note" style="margin-top:12px">Сначала два лёгких подхода: ${light.map(x => `${fmt(x.weight)} кг × ${x.reps}`).join(' и ')}</p>` : ''}

@@ -4,7 +4,8 @@ import { readFileSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const root = new URL('../', import.meta.url);
 const program = JSON.parse(readFileSync(new URL('data/program.json', root)));
-const core = createRequire(import.meta.url)('../core/core.js').create(program);
+const api = createRequire(import.meta.url)('../core/core.js');
+const core = api.create(program);
 const weeks = Array.from({ length: program.weeks }, (_, i) => i + 1);
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const at = daysAgo => new Date(NOW - daysAgo * 86400000).toISOString();
@@ -26,7 +27,8 @@ test('volume grows gradually and deloads', () => {
 });
 test('build phase gives about ten weekly sets to the big muscle groups', () => {
   const v = core.weeklySets(9);
-  for (const m of ['quads', 'hams', 'chest', 'back', 'shoulders']) assert.ok(v[m] >= 9 && v[m] <= 20, `${m} ${v[m]}`);
+  for (const m of ['quads', 'hams', 'glutes', 'back', 'shoulders', 'upperback']) assert.ok(v[m] >= 9 && v[m] <= 22, `${m} ${v[m]}`);
+  assert.ok(v.chest >= 8, `chest ${v.chest}`);
 });
 test('all references, media and the generated file are in sync', () => {
   for (const d of program.days) for (const s of d.slots) assert.ok(core.exercise(s.ex), s.ex);
@@ -84,4 +86,54 @@ test('backup: valid passes, broken is refused', () => {
     JSON.stringify({ app: 'fittracker', history: [{ ...log(1, 40, 10, 2), dayId: '<b>' }] }),
     JSON.stringify({ app: 'fittracker', history: [{ ...log(1, 40, 10, 2), sets: { squat: [{ weight: '1', reps: 2 }] } }] })])
     assert.equal(core.parseBackup(bad), null);
+});
+
+const setsOf = (ids, w) => program.days.flatMap(d => d.slots).filter(s => ids.includes(s.ex)).reduce((n, s) => n + core.prescribe(s, w).sets, 0);
+test('desk work: pulling outweighs pressing every week', () => {
+  for (const w of weeks) assert.ok(
+    setsOf(['seated-row', 'lat-pulldown', 'body-row', 'one-arm-row', 'rear-delt-raise', 'band-back-fly'], w) >
+    setsOf(['bench-press', 'seated-barbell-press', 'incline-db-press'], w), `week ${w}`);
+});
+test('desk work: every session has a posture block', () => {
+  for (const d of program.days) assert.ok(d.slots.filter(s => s.role === 'posture').length >= 2, d.id);
+});
+test('schedule: training weekdays only, in order', () => {
+  const s = core.schedule([], 1, '2026-11-30');
+  assert.equal(s.length, 36);
+  assert.deepEqual(s.slice(0, 4).map(x => x.date + x.dayId), ['2026-11-30A', '2026-12-02B', '2026-12-04C', '2026-12-07A']);
+  assert.equal(s.at(-1).date, '2027-02-19');
+});
+test('settings: defaults and garbage', () => {
+  const d = api.cleanSettings(program, null);
+  assert.equal(d.review, '2026-12-28');
+  assert.deepEqual(d.weekdays, [1, 3, 5]);
+  const bad = { review: '2026-02-31', weekdays: [1, 1, 9], swaps: { squat: 'crunch', x: 'y' }, delta: 7 };
+  assert.deepEqual(api.cleanSettings(program, bad), d);
+  for (const x of ['x', 5, [], { swaps: [], review: 1 }]) assert.deepEqual(api.cleanSettings(program, x), d);
+  assert.equal(api.cleanSettings(program, { review: '2026-12-20' }).review, '2026-12-20');
+});
+const local = (d, dayId, sets) => ({ dayId, week: 3, seconds: 3000, finishedAt: new Date(`${d}T12:00:00`).toISOString(), sets });
+const month = n => Array.from({ length: n }, (_, i) => local(api.addDays('2026-11-30', i * 2), 'A',
+  { squat: [{ weight: 40 + i, reps: 10 }], 'bench-press': [{ weight: 35, reps: 10 }] }));
+test('review: too little data only moves the date', () => {
+  const r = core.review(month(3), '2026-11-30', '2026-12-28');
+  assert.deepEqual([r.ready, r.next], [false, '2027-01-11']);
+});
+test('review: growth stays, a stalled lift is swapped, volume is kept', () => {
+  const r = core.review(month(12), '2026-11-30', '2026-12-28');
+  assert.deepEqual(r.swaps, { 'bench-press': 'db-bench-press' });
+  assert.deepEqual([r.delta, r.done, r.expected, r.next], [0, 12, 12, '2027-01-25']);
+});
+test('review: missed sessions cut the accessories, not the main lifts', () => {
+  const r = core.review(month(6), '2026-11-30', '2026-12-28');
+  assert.equal(r.delta, -1);
+  const c = api.create(program, r);
+  assert.equal(c.prescribe(squat, 5).sets, core.prescribe(squat, 5).sets);
+  assert.ok(c.sessionSets('A', 5) < core.sessionSets('A', 5));
+});
+test('review: an applied swap changes the day and can be reverted in a session', () => {
+  const c = api.create(program, { swaps: { 'bench-press': 'db-bench-press' } });
+  assert.equal(c.day('A').slots[1].ex, 'db-bench-press');
+  assert.equal(c.exercise('db-bench-press').alt, 'bench-press');
+  assert.equal(core.day('A').slots[1].ex, 'bench-press');
 });

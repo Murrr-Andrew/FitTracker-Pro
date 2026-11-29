@@ -1,6 +1,16 @@
 'use strict';
 /* Helpers used by both pages. */
-const core = TrainingCore.create(window.PROGRAM);
+/* Storage can be blocked (private mode): the pages still open, without memory. */
+const store = {
+  get(k, fallback) {
+    try { return JSON.parse(localStorage.getItem('ft2.' + k)) ?? fallback; } catch { return fallback; }
+  },
+  set(k, v) {
+    try { localStorage.setItem('ft2.' + k, JSON.stringify(v)); return true; } catch { return false; }
+  },
+  del(k) { try { localStorage.removeItem('ft2.' + k); } catch { /* nothing to remove */ } },
+};
+const core = TrainingCore.create(window.PROGRAM, store.get('settings', null));
 const P = core.program;
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -16,16 +26,6 @@ const clock = s => {
   return (h ? h + ':' : '') + pad(m) + ':' + pad(s % 60);
 };
 
-/* Storage can be blocked (private mode): the pages still open, without memory. */
-const store = {
-  get(k, fallback) {
-    try { return JSON.parse(localStorage.getItem('ft2.' + k)) ?? fallback; } catch { return fallback; }
-  },
-  set(k, v) {
-    try { localStorage.setItem('ft2.' + k, JSON.stringify(v)); return true; } catch { return false; }
-  },
-  del(k) { try { localStorage.removeItem('ft2.' + k); } catch { /* nothing to remove */ } },
-};
 const loadHistory = () =>
   core.parseBackup(JSON.stringify({ app: 'fittracker', history: store.get('history', []) }))?.history ?? [];
 const loadCycle = h => Math.max(1, store.get('cycle', 1) || 1, ...h.map(x => x.cycle || 1));

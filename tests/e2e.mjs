@@ -35,7 +35,7 @@ try {
     if (r.exceptionDetails) throw new Error(code + '\n' + r.exceptionDetails.exception.description);
     return r.result.value;
   };
-  const go = async path => { await send('Page.navigate', { url: root + path }); await sleep(900); };
+  const go = async path => { await send('Page.navigate', { url: 'about:blank' }); await sleep(100); await send('Page.navigate', { url: root + path }); await sleep(900); };
   const click = async s => { await js(`document.querySelector(${JSON.stringify(s)}).click()`); await sleep(250); };
   const shot = async (name, full) => {
     if (!shots) return;
@@ -58,7 +58,7 @@ try {
     await shot('light-' + t);
   }
   await click('[data-tab=library]');
-  assert.equal(await js(`document.querySelectorAll('#found .item').length`), 39);
+  assert.equal(await js(`document.querySelectorAll('#found .item').length`), 44);
   await click('[data-muscle=calves]');
   assert.equal(await js(`document.querySelectorAll('#found .item').length`), 2);
   await js(`(() => { const s = document.querySelector('.search'); s.value = 'нет такого'; s.dispatchEvent(new Event('input')); })()`);
@@ -86,16 +86,16 @@ try {
   assert.match(await js(`document.querySelector('#rest-time').innerText`), /^02:4/);
   await go('workout.html?day=B');
   assert.match(await js('view.innerText'), /A · Присед и жим/, 'an open workout survives a reload');
-  assert.equal(await js(`document.querySelector('#count').innerText`), '1/14');
+  assert.equal(await js(`document.querySelector('#count').innerText`), '1/18');
   await click('[data-rest=skip]');
   await click('[data-swap="1"]');
   assert.match(await js(`document.querySelector('#ex1 h2').innerText`), /гантелей лёжа/i);
   const n = await js(`document.querySelectorAll('[data-done]').length`);
   for (let i = 1; i < n; i++) await js(`document.querySelectorAll('[data-done]')[${i}].click()`);
-  assert.equal(await js(`document.querySelector('#count').innerText`), '14/14');
+  assert.equal(await js(`document.querySelector('#count').innerText`), '18/18');
   assert.equal(await js(`document.querySelector('#rest').hidden`), true);
   await click('[data-finish]'); await shot('light-done');
-  assert.match(await js('view.innerText'), /14\/14/);
+  assert.match(await js('view.innerText'), /18\/18/);
 
   await go('index.html#progress');
   assert.match(await js('view.innerText'), /1 из 36/); await shot('light-progress-filled');
@@ -109,11 +109,34 @@ try {
   assert.match(await js('view.innerText'), /Цикл завершён/);
   await click('[data-restart]'); await click('dialog [data-go]');
   assert.match(await js('view.innerText'), /Неделя 1 из 12/);
+  await js(`save([])`); await js(`store.set('settings', null)`);
+  await go('index.html#plan'); await js(`document.querySelector('#calendar').scrollIntoView()`); await shot('light-calendar');
+  assert.equal(await js('core.settings.review'), '2026-12-28');
+  await js(`setReview(TrainingCore.addDays(isoToday(), 10))`); await sleep(900);
+  assert.equal(await js('core.settings.review === TrainingCore.addDays(isoToday(), 10)'), true, 'the date survives a reload');
+  await js(`(() => { const x = document.querySelector('#review-date'); x.value = TrainingCore.addDays(isoToday(), 12); x.dispatchEvent(new Event('change')); })()`); await sleep(900);
+  assert.equal(await js('core.settings.review === TrainingCore.addDays(isoToday(), 12)'), true);
+  await click('[data-month="1"]'); await click('.day[data-day$="-15"]');
+  await click('dialog [data-move]'); await sleep(900);
+  assert.match(await js('core.settings.review'), /-15$/);
+  await click('[data-wday="6"]'); await sleep(900);
+  assert.equal(await js('core.settings.weekdays.join()'), '1,3,6');
+  await click('[data-review]'); assert.match(await js(`document.querySelector('dialog').innerText`), /мало данных/); await click('dialog [data-close]');
+  await js(`(() => { const t = isoToday(); const h = Array.from({ length: 12 }, (_, i) => ({ dayId: 'A', week: 3, cycle: 1, seconds: 3000, finishedAt: new Date(TrainingCore.addDays(t, i * 2 - 26) + 'T12:00:00').toISOString(), sets: { squat: [{ weight: 40 + i, reps: 10 }], 'bench-press': [{ weight: 35, reps: 10 }] } }));
+    store.set('history', h); store.set('settings', { ...core.settings, since: TrainingCore.addDays(t, -28), review: t }); })()`);
+  await go('index.html#today'); assert.match(await js('view.innerText'), /Пора пересчитать/); await shot('light-review-due');
+  await click('[data-review]'); await shot('light-review');
+  assert.match(await js(`document.querySelector('dialog').innerText`), /Жим штанги лёжа стоит на месте/);
+  await click('dialog [data-apply]'); await sleep(900);
+  assert.equal(await js(`core.day('A').slots[1].ex`), 'db-bench-press');
+  assert.equal(await js('core.settings.review === TrainingCore.addDays(isoToday(), 28)'), true);
+  await js(`localStorage.setItem('ft2.settings', '{"review":5,"weekdays":"x"}')`);
+  await go('workout.html?day=A'); assert.match(await js('view.innerText'), /Жим штанги лёжа/, 'broken settings fall back');
   await js(`localStorage.setItem('ft2.history', '{broken'); localStorage.setItem('ft2.active', '{"dayId":"A"}')`);
   await go('workout.html?day=C'); assert.match(await js('view.innerText'), /C · Выпады/, 'broken storage is ignored');
 
   await theme('dark'); await js('localStorage.clear()');
-  await go('index.html'); await shot('dark-today'); await click('[data-tab=plan]'); await shot('dark-plan');
+  await go('index.html'); await shot('dark-today'); await click('[data-tab=plan]'); await shot('dark-plan'); await js(`document.querySelector('#calendar').scrollIntoView()`); await shot('dark-calendar');
   await go('workout.html?day=B'); await js(`document.querySelector('#ex0').scrollIntoView()`); await shot('dark-set');
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 852, deviceScaleFactor: 1, mobile: false });
   await theme('light'); await go('index.html#plan'); await shot('desktop-plan');
