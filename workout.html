@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Тренировка — FitTracker</title>
+<meta name="description" content="Текущая тренировка: подходы, веса, таймер отдыха">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="media/icon.png">
+<link rel="apple-touch-icon" href="media/icon.png">
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+<main class="page" id="view"></main>
+<div class="rest glass" id="rest" role="group" aria-label="Отдых" hidden>
+  <div class="grow"><p class="small" id="rest-label"></p><b class="num" id="rest-time"></b></div>
+  <button class="btn" data-rest="-15" aria-label="Минус 15 секунд">−15</button>
+  <button class="btn" data-rest="15" aria-label="Плюс 15 секунд">+15</button>
+  <button class="btn" data-rest="skip">Дальше</button>
+</div>
+<div id="live" class="sr" aria-live="polite"></div>
+<script src="data/program.js"></script>
+<script src="core/core.js"></script>
+<script src="assets/shared.js"></script>
+<script src="assets/workout.js"></script>
+</body>
+</html>
